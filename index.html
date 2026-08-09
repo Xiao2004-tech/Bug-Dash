@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Bug Dash — Endless Code Runner</title>
+<style>
+  :root{
+    --bg-deep: #150c2e;
+    --bg-mid: #1f1444;
+    --neon-cyan: #4ef2c4;
+    --neon-pink: #ff3e7f;
+    --amber: #ffb13c;
+    --cream: #f5f0ff;
+    --muted: #a89bd6;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;
+    padding:0;
+    height:100%;
+    background:var(--bg-deep);
+    overflow:hidden;
+    font-family:'Courier New', monospace;
+    touch-action:none;
+  }
+  body{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  #game-wrap{
+    position:relative;
+    width:100vw;
+    height:100vh;
+    max-width:900px;
+    max-height:600px;
+    background:linear-gradient(180deg, var(--bg-deep) 0%, var(--bg-mid) 100%);
+    box-shadow: 0 0 60px rgba(78,242,196,0.15);
+    border-radius:8px;
+    overflow:hidden;
+  }
+  @media (min-width:901px){
+    #game-wrap{ border:2px solid #33255c; }
+  }
+  canvas{
+    display:block;
+    width:100%;
+    height:100%;
+  }
+  #hud{
+    position:absolute;
+    top:14px;
+    left:0;
+    right:0;
+    display:flex;
+    justify-content:space-between;
+    padding:0 18px;
+    pointer-events:none;
+    z-index:5;
+  }
+  .hud-chip{
+    font-family:'Courier New', monospace;
+    font-weight:700;
+    font-size:14px;
+    letter-spacing:1px;
+    color:var(--cream);
+    background:rgba(21,12,46,0.55);
+    border:1px solid rgba(78,242,196,0.35);
+    padding:6px 12px;
+    border-radius:6px;
+  }
+  #score-chip{ color:var(--neon-cyan); }
+  #coffee-chip{ color:var(--amber); }
+  #best-chip{ color:var(--muted); border-color:rgba(168,155,214,0.35); }
+
+  .overlay{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    background:rgba(21,12,46,0.82);
+    backdrop-filter: blur(2px);
+    z-index:10;
+    padding:24px;
+  }
+  .hidden{ display:none !important; }
+
+  .title{
+    font-size:clamp(28px, 6vw, 44px);
+    font-weight:900;
+    letter-spacing:2px;
+    margin:0 0 6px 0;
+    color:var(--cream);
+    text-shadow: 0 0 12px var(--neon-cyan), 0 0 24px rgba(78,242,196,0.4);
+  }
+  .title span{ color:var(--neon-pink); text-shadow:0 0 12px var(--neon-pink); }
+  .subtitle{
+    color:var(--muted);
+    font-size:clamp(12px, 3vw, 15px);
+    margin:0 0 26px 0;
+    max-width:420px;
+    line-height:1.6;
+  }
+  .controls-row{
+    display:flex;
+    gap:18px;
+    margin-bottom:28px;
+    flex-wrap:wrap;
+    justify-content:center;
+  }
+  .control-hint{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:6px;
+    color:var(--cream);
+    font-size:12px;
+  }
+  .key{
+    background:var(--bg-mid);
+    border:1.5px solid var(--neon-cyan);
+    border-radius:6px;
+    padding:8px 14px;
+    font-weight:700;
+    color:var(--neon-cyan);
+    box-shadow:0 3px 0 rgba(78,242,196,0.3);
+  }
+  .btn{
+    font-family:'Courier New', monospace;
+    font-weight:900;
+    font-size:16px;
+    letter-spacing:1.5px;
+    color:var(--bg-deep);
+    background:var(--neon-cyan);
+    border:none;
+    padding:14px 34px;
+    border-radius:8px;
+    cursor:pointer;
+    box-shadow:0 4px 0 #2fb894, 0 0 20px rgba(78,242,196,0.35);
+    transition:transform 0.08s ease;
+  }
+  .btn:active{ transform:translateY(3px); box-shadow:0 1px 0 #2fb894; }
+  .btn.pink{
+    background:var(--neon-pink);
+    box-shadow:0 4px 0 #c4204f, 0 0 20px rgba(255,62,127,0.35);
+    margin-top:14px;
+  }
+  .btn.pink:active{ box-shadow:0 1px 0 #c4204f; }
+
+  #final-score{
+    font-size:clamp(40px,10vw,64px);
+    font-weight:900;
+    color:var(--amber);
+    text-shadow:0 0 18px rgba(255,177,60,0.5);
+    margin:6px 0 2px 0;
+  }
+  #best-score-line{
+    color:var(--muted);
+    font-size:13px;
+    margin-bottom:18px;
+  }
+  #gameover-msg{
+    color:var(--cream);
+    font-size:14px;
+    margin-bottom:4px;
+    min-height:20px;
+  }
+
+  #mobile-controls{
+    position:absolute;
+    bottom:0;
+    left:0;
+    right:0;
+    display:flex;
+    z-index:6;
+  }
+  #mobile-controls.hidden{ display:none; }
+  .tap-zone{
+    flex:1;
+    height:110px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:rgba(245,240,255,0.35);
+    font-size:11px;
+    letter-spacing:1px;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  #tap-jump{ border-top:1px solid rgba(78,242,196,0.15); }
+  #tap-duck{ border-top:1px solid rgba(255,62,127,0.15); border-left:1px solid rgba(255,255,255,0.06); }
+</style>
+</head>
+<body>
+
+<div id="game-wrap">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="hud-chip" id="score-chip">DIST 0000</div>
+    <div style="display:flex; gap:8px;">
+      <div class="hud-chip" id="best-chip">BEST 0000</div>
+      <div class="hud-chip" id="coffee-chip">☕ x0</div>
+    </div>
+  </div>
+
+  <div id="mobile-controls" class="hidden">
+    <div class="tap-zone" id="tap-jump">▲ TAP TO JUMP</div>
+    <div class="tap-zone" id="tap-duck">▼ HOLD TO DUCK</div>
+  </div>
+
+  <div id="start-screen" class="overlay">
+    <h1 class="title">BUG<span>DASH</span></h1>
+    <p class="subtitle">You're a coder pulling an all-nighter. Dodge crawling bugs, duck under floating rocks, and grab coffee: +15 points each, and it banks a shield that saves you from your next hit.</p>
+    <div class="controls-row">
+      <div class="control-hint"><span class="key">SPACE / ↑</span>JUMP</div>
+      <div class="control-hint"><span class="key">↓</span>DUCK</div>
+    </div>
+    <button class="btn" id="start-btn">START RUN</button>
+    <div id="start-best" style="color:var(--muted); font-size:12px; margin-top:16px; letter-spacing:1px;">BEST: 0</div>
+  </div>
+
+  <div id="gameover-screen" class="overlay hidden">
+    <div style="font-size:13px;letter-spacing:2px;color:var(--neon-pink);font-weight:700;">BUILD FAILED</div>
+    <div id="final-score">0</div>
+    <div id="gameover-msg"></div>
+    <div id="best-score-line">BEST: 0</div>
+    <button class="btn pink" id="restart-btn">RUN IT BACK</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const wrap = document.getElementById('game-wrap');
+  const scoreChip = document.getElementById('score-chip');
+  const coffeeChip = document.getElementById('coffee-chip');
+  const bestChip = document.getElementById('best-chip');
+  const startBest = document.getElementById('start-best');
+  const startScreen = document.getElementById('start-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+  const finalScoreEl = document.getElementById('final-score');
+  const bestScoreLine = document.getElementById('best-score-line');
+  const gameoverMsg = document.getElementById('gameover-msg');
+  const startBtn = document.getElementById('start-btn');
+  const restartBtn = document.getElementById('restart-btn');
+  const mobileControls = document.getElementById('mobile-controls');
+  const tapJump = document.getElementById('tap-jump');
+  const tapDuck = document.getElementById('tap-duck');
+
+  let W = 900, H = 600, DPR = 1;
+  function resize(){
+    const rect = wrap.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = rect.width;
+    H = rect.height;
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    groundY = H * 0.78;
+  }
+
+  let groundY = H * 0.78;
+  const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  if (isTouch) mobileControls.classList.remove('hidden');
+
+  // ---------- Game state ----------
+  let state = 'idle'; // idle | running | over
+  let best = 0;
+  try { best = parseInt(localStorage.getItem('bugdash-best') || '0', 10); } catch(e){ best = 0; }
+
+  function refreshBestDisplays(){
+    const label = 'BEST ' + String(best).padStart(4,'0');
+    bestChip.textContent = label;
+    startBest.textContent = 'BEST: ' + best;
+  }
+
+  let player, obstacles, particles, bgLayers;
+  let speed, gravity, distance, coffee, comboFlash, elapsed, spawnTimer, nextSpawnGap, shake, invincible, shieldMsg;
+  let quips = [
+    "Merge conflict with reality.",
+    "You forgot a semicolon somewhere.",
+    "Stack overflow: literally.",
+    "Segfault in the real world.",
+    "Undefined is not a function... of sleep.",
+    "404: Focus not found.",
+    "Deadline caught up to you.",
+    "Should've committed sooner."
+  ];
+
+  function resetGame(){
+    speed = 6.2;
+    gravity = 0.85;
+    distance = 0;
+    coffee = 0;
+    invincible = 0;
+    shieldMsg = 0;
+    comboFlash = 0;
+    elapsed = 0;
+    spawnTimer = 0;
+    nextSpawnGap = 70;
+    shake = 0;
+
+    player = {
+      x: W * 0.16,
+      y: groundY,
+      w: 34,
+      h: 44,
+      vy: 0,
+      ducking: false,
+      onGround: true,
+      jumpHeld: false,
+      legPhase: 0
+    };
+    obstacles = [];
+    particles = [];
+    bgLayers = [
+      {x:0, speedMul:0.15, type:'far'},
+      {x:0, speedMul:0.35, type:'mid'},
+      {x:0, speedMul:0.6, type:'near'}
+    ];
+  }
+
+  // ---------- Input ----------
+  let keyState = {up:false, down:false};
+
+  function doJump(){
+    if (state !== 'running') return;
+    if (player.onGround){
+      player.vy = -15.5;
+      player.onGround = false;
+      spawnParticles(player.x+player.w/2, groundY, 6, '#4ef2c4');
+    }
+  }
+  function setDuck(v){
+    if (state !== 'running') return;
+    player.ducking = v && player.onGround;
+  }
+
+  window.addEventListener('keydown', (e)=>{
+    if (e.code === 'Space' || e.code === 'ArrowUp'){
+      e.preventDefault();
+      if (state === 'idle') startGame();
+      else if (state === 'over') { /* ignore, use button */ }
+      else doJump();
+    } else if (e.code === 'ArrowDown'){
+      e.preventDefault();
+      setDuck(true);
+    }
+  });
+  window.addEventListener('keyup', (e)=>{
+    if (e.code === 'ArrowDown') setDuck(false);
+  });
+
+  tapJump.addEventListener('touchstart', (e)=>{ e.preventDefault(); doJump(); }, {passive:false});
+  tapJump.addEventListener('mousedown', ()=> doJump());
+  tapDuck.addEventListener('touchstart', (e)=>{ e.preventDefault(); setDuck(true); }, {passive:false});
+  tapDuck.addEventListener('touchend', (e)=>{ e.preventDefault(); setDuck(false); }, {passive:false});
+  tapDuck.addEventListener('mousedown', ()=> setDuck(true));
+  tapDuck.addEventListener('mouseup', ()=> setDuck(false));
+
+  canvas.addEventListener('touchstart', (e)=>{
+    if (state === 'idle') { startGame(); }
+  }, {passive:true});
+
+  startBtn.addEventListener('click', startGame);
+  restartBtn.addEventListener('click', startGame);
+
+  function startGame(){
+    resetGame();
+    state = 'running';
+    startScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+  }
+
+  function endGame(){
+    state = 'over';
+    if (Math.floor(distance) > best){
+      best = Math.floor(distance);
+      try { localStorage.setItem('bugdash-best', String(best)); } catch(e){}
+      refreshBestDisplays();
+    }
+    finalScoreEl.textContent = Math.floor(distance);
+    bestScoreLine.textContent = 'BEST: ' + best;
+    gameoverMsg.textContent = quips[Math.floor(Math.random()*quips.length)];
+    gameoverScreen.classList.remove('hidden');
+  }
+
+  // ---------- Particles ----------
+  function spawnParticles(x,y,n,color){
+    for(let i=0;i<n;i++){
+      particles.push({
+        x, y,
+        vx: (Math.random()-0.5)*4,
+        vy: (Math.random()-1.2)*4,
+        life: 26 + Math.random()*10,
+        maxLife: 36,
+        color
+      });
+    }
+  }
+
+  // ---------- Obstacles ----------
+  // types: 'bug' (ground, jump over), 'glitch' (floating, duck under), 'coffee' (collectible, ground level, jump or run through—actually place mid so must jump slightly or duck avoids? keep simple: coffee floats at duck height so ducking collects it too)
+  function spawnObstacle(){
+    const r = Math.random();
+    if (r < 0.55){
+      // ground bug - jump over
+      const size = 26 + Math.random()*10;
+      obstacles.push({
+        type:'bug', x: W + 40, y: groundY - size, w: size*1.3, h: size,
+        legPhase: Math.random()*10
+      });
+    } else if (r < 0.85){
+      // floating rock - duck under.
+      // Sized so a standing player's hitbox genuinely overlaps it (not just
+      // grazes the edge), while ducking still clears with an 8-10px margin.
+      obstacles.push({
+        type:'glitch', x: W + 40, y: groundY - 60, w: 46, h: 34
+      });
+    } else {
+      // coffee collectible - floating at head height, jump to grab
+      obstacles.push({
+        type:'coffee', x: W + 40, y: groundY - 90, w: 26, h: 26
+      });
+    }
+  }
+
+  // ---------- Update ----------
+  function update(dt){
+    elapsed++;
+    distance += speed * 0.05;
+    speed += 0.0045; // ramps up steadily as you survive longer
+    if (speed > 20) speed = 20;
+
+    // player physics
+    player.h = player.ducking ? 26 : 44;
+    if (!player.onGround){
+      player.vy += gravity;
+      player.y += player.vy;
+      if (player.y >= groundY){
+        player.y = groundY;
+        player.vy = 0;
+        player.onGround = true;
+      }
+    } else {
+      player.y = groundY;
+    }
+    player.legPhase += player.onGround ? speed*0.06 : 0;
+
+    // spawn logic
+    spawnTimer++;
+    if (spawnTimer > nextSpawnGap){
+      spawnTimer = 0;
+      nextSpawnGap = Math.max(38, 75 - speed*2 + Math.random()*30);
+      spawnObstacle();
+    }
+
+    // move obstacles
+    for (let i = obstacles.length-1; i>=0; i--){
+      const o = obstacles[i];
+      o.x -= speed;
+      if (o.type === 'bug') o.legPhase += 0.3;
+      if (o.x + o.w < -20){ obstacles.splice(i,1); continue; }
+
+      // collision (AABB, player hitbox slightly forgiving)
+      const px = player.x + 6, py = player.y - player.h + 6, pw = player.w - 12, ph = player.h - 10;
+      const ox = o.x + 4, oy = o.y + 4, ow = o.w - 8, oh = o.h - 8;
+      const hit = px < ox+ow && px+pw > ox && py < oy+oh && py+ph > oy;
+
+      if (hit && invincible <= 0){
+        if (o.type === 'coffee'){
+          coffee++;
+          distance += 15; // straight scoring reward, on top of the shield it banks
+          comboFlash = 14;
+          spawnParticles(o.x+o.w/2, o.y+o.h/2, 10, '#ffb13c');
+          obstacles.splice(i,1);
+        } else if (coffee > 0){
+          // spend a shield instead of ending the run
+          coffee--;
+          invincible = 50;
+          shieldMsg = 40;
+          spawnParticles(player.x+player.w/2, player.y-player.h/2, 16, '#4ef2c4');
+          shake = 8;
+          obstacles.splice(i,1);
+        } else {
+          spawnParticles(player.x+player.w/2, player.y-player.h/2, 20, '#ff3e7f');
+          shake = 14;
+          endGame();
+          return;
+        }
+      }
+    }
+
+    // particles
+    for (let i = particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.life--;
+      if (p.life <= 0) particles.splice(i,1);
+    }
+
+    if (comboFlash > 0) comboFlash--;
+    if (shake > 0) shake--;
+    if (invincible > 0) invincible--;
+    if (shieldMsg > 0) shieldMsg--;
+
+    // bg parallax
+    bgLayers.forEach(l => { l.x -= speed * l.speedMul; if (l.x < -W) l.x += W; });
+
+    // HUD
+    scoreChip.textContent = 'DIST ' + String(Math.floor(distance)).padStart(4,'0');
+    coffeeChip.textContent = '☕ x' + coffee;
+  }
+
+  // ---------- Draw ----------
+  function drawBackground(){
+    // sky gradient already via CSS; add stars + code-rain columns
+    ctx.save();
+    // distant grid glow horizon
+    const grad = ctx.createLinearGradient(0,0,0,groundY);
+    grad.addColorStop(0,'rgba(21,12,46,0)');
+    grad.addColorStop(1,'rgba(78,242,196,0.06)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0,W,groundY);
+
+    // stars (far layer)
+    ctx.fillStyle = 'rgba(245,240,255,0.5)';
+    for (let i=0;i<28;i++){
+      const sx = (i*67 + bgLayers[0].x) % (W+60) - 30;
+      const sy = (i*53) % (groundY*0.6) + 10;
+      ctx.globalAlpha = 0.3 + ((i*37)%10)/20;
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+
+    // mid layer: faint window-lit skyline blocks
+    ctx.fillStyle = 'rgba(42,26,84,0.7)';
+    for (let i=0;i<10;i++){
+      const bw = 50 + (i%3)*20;
+      const bh = 60 + (i%4)*40;
+      const bx = (i*140 + bgLayers[1].x) % (W+140) - 70;
+      ctx.fillRect(bx, groundY - bh - 20, bw, bh);
+      ctx.fillStyle = 'rgba(78,242,196,0.12)';
+      for (let wy=0; wy<bh-10; wy+=14){
+        for (let wx=6; wx<bw-6; wx+=14){
+          if ((wx+wy+i)%23<8) ctx.fillRect(bx+wx, groundY-bh-20+wy, 4,6);
+        }
+      }
+      ctx.fillStyle = 'rgba(42,26,84,0.7)';
+    }
+
+    // ground line
+    ctx.strokeStyle = 'rgba(78,242,196,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY+2);
+    ctx.lineTo(W, groundY+2);
+    ctx.stroke();
+
+    // scrolling ground ticks (near layer)
+    ctx.strokeStyle = 'rgba(168,155,214,0.35)';
+    ctx.lineWidth = 2;
+    for (let i=0;i<24;i++){
+      const gx = (i*45 + bgLayers[2].x) % (W+45) - 20;
+      ctx.beginPath();
+      ctx.moveTo(gx, groundY+2);
+      ctx.lineTo(gx-12, groundY+14);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawPlayer(){
+    ctx.save();
+    const x = player.x, y = player.y, h = player.h, w = player.w;
+    const bob = player.onGround ? Math.sin(player.legPhase)*2 : 0;
+
+    // shield aura: pulses whenever at least one coffee/shield is banked,
+    // so the player always knows they're protected before they get hit
+    if (coffee > 0){
+      const pulse = 0.35 + Math.sin(elapsed * 0.15) * 0.25;
+      const cx = x + w/2, cy = (y - h/2) + bob;
+      const r = Math.max(w, h) * 0.72 + Math.sin(elapsed * 0.15) * 3;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = '#ffb13c';
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = '#ffb13c';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (invincible > 0 && Math.floor(invincible/4) % 2 === 0){
+      ctx.globalAlpha = 0.35;
+    }
+
+    // glow
+    ctx.shadowColor = '#4ef2c4';
+    ctx.shadowBlur = 12;
+
+    // body
+    ctx.fillStyle = '#f5f0ff';
+    const bodyY = y - h;
+    ctx.fillRect(x, bodyY + bob, w, h*0.62);
+
+    // head
+    ctx.fillStyle = '#ffb13c';
+    ctx.fillRect(x+4, bodyY - 12 + bob, w-8, 14);
+
+    // "screen" chest glow (laptop glow effect)
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#4ef2c4';
+    ctx.fillRect(x+6, bodyY + h*0.15 + bob, w-12, 8);
+
+    // legs
+    ctx.fillStyle = '#a89bd6';
+    if (player.onGround && !player.ducking){
+      const legOffset = Math.sin(player.legPhase)*6;
+      ctx.fillRect(x+4, bodyY + h*0.62 + bob, 8, h*0.38 - legOffset*0);
+      ctx.fillRect(x+w-12, bodyY + h*0.62 + bob, 8, h*0.38);
+    } else if (!player.onGround) {
+      ctx.fillRect(x+4, bodyY + h*0.62, 8, h*0.3);
+      ctx.fillRect(x+w-12, bodyY + h*0.62, 8, h*0.3);
+    }
+    ctx.restore();
+  }
+
+  function drawObstacles(){
+    obstacles.forEach(o=>{
+      ctx.save();
+      if (o.type === 'bug'){
+        ctx.fillStyle = '#ff3e7f';
+        ctx.shadowColor = '#ff3e7f';
+        ctx.shadowBlur = 10;
+        const cx = o.x + o.w/2, cy = o.y + o.h/2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, o.w/2, o.h/2, 0, 0, Math.PI*2);
+        ctx.fill();
+        // legs
+        ctx.strokeStyle = '#ff3e7f';
+        ctx.lineWidth = 2;
+        const legWiggle = Math.sin(o.legPhase)*4;
+        for (let i=-1;i<=1;i++){
+          ctx.beginPath();
+          ctx.moveTo(cx + i*8, cy+o.h/3);
+          ctx.lineTo(cx + i*8 + legWiggle, cy+o.h/2+8);
+          ctx.stroke();
+        }
+        // eyes
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(cx-o.w*0.18, cy-o.h*0.15, 2.4, 0, Math.PI*2);
+        ctx.arc(cx+o.w*0.18, cy-o.h*0.15, 2.4, 0, Math.PI*2);
+        ctx.fill();
+      } else if (o.type === 'glitch'){
+        // Floating rock, drawn at the exact obstacle box so its silhouette
+        // never drifts from its real hitbox. A soft ground shadow sells the
+        // "floating" height, and contact ends the run same as any obstacle.
+        const rx = o.x, ry = o.y, rw = o.w, rh = o.h;
+        const cx = rx + rw/2, cy = ry + rh/2;
+        const bob = Math.sin((o.x*0.05) + elapsed*0.08) * 2;
+
+        // ground shadow (fixed, doesn't bob) hints at floating height
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(cx, groundY + 6, rw*0.32, 5, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(0, bob);
+        ctx.shadowColor = '#ff3e7f';
+        ctx.shadowBlur = 10;
+
+        // irregular rock silhouette
+        ctx.fillStyle = '#8b7f96';
+        ctx.beginPath();
+        ctx.moveTo(cx - rw*0.48, cy + rh*0.15);
+        ctx.lineTo(cx - rw*0.30, cy - rh*0.45);
+        ctx.lineTo(cx - rw*0.05, cy - rh*0.50);
+        ctx.lineTo(cx + rw*0.28, cy - rh*0.30);
+        ctx.lineTo(cx + rw*0.48, cy + rh*0.05);
+        ctx.lineTo(cx + rw*0.32, cy + rh*0.48);
+        ctx.lineTo(cx - rw*0.20, cy + rh*0.48);
+        ctx.closePath();
+        ctx.fill();
+
+        // top-lit facet for depth
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#c9c2d6';
+        ctx.beginPath();
+        ctx.moveTo(cx - rw*0.30, cy - rh*0.45);
+        ctx.lineTo(cx - rw*0.05, cy - rh*0.50);
+        ctx.lineTo(cx + rw*0.10, cy - rh*0.10);
+        ctx.lineTo(cx - rw*0.18, cy - rh*0.05);
+        ctx.closePath();
+        ctx.fill();
+
+        // rim glow outline
+        ctx.strokeStyle = 'rgba(255,62,127,0.7)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - rw*0.48, cy + rh*0.15);
+        ctx.lineTo(cx - rw*0.30, cy - rh*0.45);
+        ctx.lineTo(cx - rw*0.05, cy - rh*0.50);
+        ctx.lineTo(cx + rw*0.28, cy - rh*0.30);
+        ctx.lineTo(cx + rw*0.48, cy + rh*0.05);
+        ctx.lineTo(cx + rw*0.32, cy + rh*0.48);
+        ctx.lineTo(cx - rw*0.20, cy + rh*0.48);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      } else if (o.type === 'coffee'){
+        ctx.fillStyle = '#ffb13c';
+        ctx.shadowColor = '#ffb13c';
+        ctx.shadowBlur = 14;
+        ctx.font = '22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('☕', o.x + o.w/2, o.y + o.h*0.8);
+      }
+      ctx.restore();
+    });
+  }
+
+  function drawParticles(){
+    particles.forEach(p=>{
+      ctx.globalAlpha = Math.max(p.life / p.maxLife, 0);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, 4, 4);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    ctx.save();
+    if (shake > 0){
+      const sx = (Math.random()-0.5)*shake;
+      const sy = (Math.random()-0.5)*shake;
+      ctx.translate(sx, sy);
+    }
+    drawBackground();
+    drawObstacles();
+    drawPlayer();
+    drawParticles();
+
+    if (comboFlash > 0){
+      ctx.globalAlpha = comboFlash/14;
+      ctx.fillStyle = '#ffb13c';
+      ctx.font = 'bold 16px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('+15  ☕ SHIELD READY', player.x+player.w/2, player.y - player.h - 20);
+      ctx.globalAlpha = 1;
+    }
+    if (shieldMsg > 0){
+      ctx.globalAlpha = shieldMsg/40;
+      ctx.fillStyle = '#4ef2c4';
+      ctx.font = 'bold 15px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('SHIELD USED', player.x+player.w/2, player.y - player.h - 20);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
+  // ---------- Loop ----------
+  function loop(){
+    if (state === 'running'){
+      update();
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  resize();
+  resetGame();
+  refreshBestDisplays();
+  window.addEventListener('resize', resize);
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
